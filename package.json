@@ -1,0 +1,10 @@
+{
+  "name": "open-web",
+  "productName": "Open Web",
+  "version": "0.1.0",
+  "description": "A small open source web browser",
+  "main": "src/main.js",
+  "license": "MIT",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^45.8.2" }
+}

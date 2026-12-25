@@ -1,0 +1,28 @@
+# Open Web
+
+A small open source web browser built on Electron (Chromium). It has tabs, back, forward, reload, an address bar with DuckDuckGo search, and keyboard shortcuts.
+
+## Run it
+
+Install [Node.js](https://nodejs.org) (current LTS), then in this folder:
+
+    npm install
+    npm start
+
+## Shortcuts
+
+Ctrl (Cmd on macOS) + T new tab, W close tab, L address bar, R reload. Alt + Left/Right goes back and forward.
+
+## Android (10 or newer)
+
+Open the `android` folder in Android Studio and press Run. Or push this project to GitHub, open the Actions tab, and download the `open-web-apk` file from the finished build. It is a debug build for testing.
+
+The Android app has tabs, search, reload, downloads and Back button support. It does not yet support file uploads, fullscreen video or keeping tabs after the app is closed.
+
+## Limits
+
+This is an early version. It has no bookmarks, saved history, extensions, ad blocking or automatic updates, and websites are denied camera, microphone, location and notifications. Keep Electron up to date for security fixes, and don't rely on it for banking or other sensitive use.
+
+## License
+
+MIT
