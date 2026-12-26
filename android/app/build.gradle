@@ -6,6 +6,16 @@ def (major, minor, patch) = appVersion.tokenize('.')*.toInteger()
 android {
     namespace "org.openweb.browser"
     compileSdk 35
+    signingConfigs {
+        release {
+            storeFile file("release.p12")
+            storeType "PKCS12"
+            storePassword System.getenv("KEY_PASSWORD")
+            keyAlias "openweb"
+            keyPassword System.getenv("KEY_PASSWORD")
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.release } }
     defaultConfig {
         applicationId "org.openweb.browser"
         minSdk 29

@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'">
-<title>Open Web</title>
+<title>openweb</title>
 <style>
 :root{color-scheme:light dark;--frame:#c9dedb;--bar:#f3f9f8;--ink:#10302f;--accent:#08736c}
 @media (prefers-color-scheme:dark){:root{--frame:#0d2628;--bar:#17393b;--ink:#e4f3f0;--accent:#62d3c5}}
@@ -22,6 +22,7 @@ button:disabled{opacity:.3}
 .tab button:first-child{flex:1;min-width:0;text-align:left;padding:0 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:none}
 nav{height:46px;display:flex;align-items:center;gap:4px;padding:0 8px;background:var(--bar)}
 #address{flex:1;height:32px;padding:0 16px;border-radius:16px;background:Canvas;color:CanvasText;border:1px solid var(--frame);user-select:text}
+body.private{color-scheme:dark;--frame:#2b1b47;--bar:#43306a;--ink:#f0ecfa;--accent:#c3a6ff}
 </style>
 <div id="strip"></div>
 <nav>
@@ -29,7 +30,8 @@ nav{height:46px;display:flex;align-items:center;gap:4px;padding:0 8px;background
   <button id="forward" aria-label="Forward" title="Forward">→</button>
   <button id="reload" aria-label="Reload" title="Reload">↻</button>
   <input id="address" aria-label="Address" placeholder="Search or enter an address" spellcheck="false">
-  <button id="update" aria-label="Check for updates" title="Check for updates">⇩</button>
+  <button id="star" aria-label="Bookmark this page" title="Bookmark this page">☆</button>
+  <button id="menu" aria-label="Menu" title="Menu">⋮</button>
 </nav>
 <script src="ui.js"></script>
 </html>

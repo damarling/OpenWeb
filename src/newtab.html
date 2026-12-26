@@ -1,6 +1,10 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>New tab</title>
-<style>:root{color-scheme:light dark}body{font:16px system-ui,sans-serif;display:grid;place-content:center;height:90vh;text-align:center}h1{font-size:56px;margin:0}</style>
-<h1>Open Web</h1>
-<p>Type a search or an address in the bar above.</p>
+<style>:root{color-scheme:light dark}body{font:16px system-ui,sans-serif;display:grid;place-content:center;justify-items:center;height:90vh}</style>
+<picture><source srcset="logo-dark.png" media="(prefers-color-scheme: dark)"><img src="logo-light.png" width="160" alt=""></picture>
+<h1>openweb</h1>
+<script>
+const bg = new URLSearchParams(location.search).get('bg');
+if (/^#[0-9a-f]{6}$/i.test(bg)) document.body.insertAdjacentHTML('beforeend', `<style>html{background:${bg}}body{color:#111}h1,img{background:#fff;padding:8px;border-radius:12px}img{content:url(logo-light.png)}</style>`);
+</script>

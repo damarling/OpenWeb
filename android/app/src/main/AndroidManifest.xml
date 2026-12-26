@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:label="Open Web" android:allowBackup="false"
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application android:label="openweb" android:icon="@drawable/icon" android:allowBackup="false"
         android:usesCleartextTraffic="true" android:enableOnBackInvokedCallback="false"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">
         <activity android:name=".MainActivity" android:exported="true"
@@ -18,5 +19,9 @@
                 <data android:scheme="https" />
             </intent-filter>
         </activity>
+        <activity android:name=".PrivateActivity" android:exported="false"
+            android:process=":private" android:label="openweb (private)"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" />
     </application>
 </manifest>

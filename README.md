@@ -1,6 +1,6 @@
-# Open Web
+# openweb
 
-A small open source web browser built on Electron (Chromium). It has tabs, back, forward, reload, an address bar with DuckDuckGo search, and keyboard shortcuts.
+A small open source web browser built on Electron (Chromium). It has tabs, back, forward, reload, an address bar with a choice of search engine (Google by default), and keyboard shortcuts.
 
 ## Run it
 
@@ -21,7 +21,7 @@ Ctrl (Cmd on macOS) + T new tab, W close tab, L address bar, R reload. Alt + Lef
 
 ## Build with GitHub
 
-Push this project to GitHub, open the Actions tab, and wait for "Build Open Web". The finished run offers downloads for Android, Windows, macOS and Linux. These are unsigned test builds, so your system may warn you before opening them. The macOS build is for Apple silicon.
+Push this project to GitHub, open the Actions tab, and wait for "Build openweb". The finished run offers downloads for Android, Windows, macOS and Linux. These are unsigned test builds, so your system may warn you before opening them. The macOS build is for Apple silicon.
 
 ## Android (10 or newer)
 

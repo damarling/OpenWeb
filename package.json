@@ -1,7 +1,7 @@
 {
   "name": "open-web",
-  "productName": "Open Web",
-  "version": "0.2.0",
+  "productName": "openweb",
+  "version": "0.4.0",
   "description": "A small open source web browser",
   "main": "src/main.js",
   "license": "MIT",
@@ -13,10 +13,10 @@
     "electron": "45.8.2",
     "electron-builder": "26.18.0"
   },
-  "author": "Open Web contributors",
+  "author": "openweb contributors",
   "build": {
     "appId": "org.openweb.browser",
-    "productName": "Open Web",
+    "productName": "openweb",
     "files": [
       "src/**/*"
     ],
