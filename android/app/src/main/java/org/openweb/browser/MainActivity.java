@@ -52,6 +52,45 @@ public class MainActivity extends Activity {
         root.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
         newTab(getIntent().getDataString());
+        if (state == null) checkForUpdates();
+    }
+
+    private void checkForUpdates() {
+        new Thread(() -> {
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                        "https://api.github.com/repos/damarling/open-web/releases/latest").openConnection();
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(10000);
+                if (c.getResponseCode() != 200) return;
+                String body;
+                try (Scanner in = new Scanner(c.getInputStream(), "UTF-8")) {
+                    body = in.useDelimiter("\\A").next();
+                }
+                String latest = new org.json.JSONObject(body).getString("tag_name").replaceFirst("^v", "");
+                String mine = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                if (!isNewer(latest, mine)) return;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    new AlertDialog.Builder(this).setTitle("Open Web " + latest + " is available")
+                            .setPositiveButton("Download", (d, i) ->
+                                    newTab("https://github.com/damarling/open-web/releases/latest"))
+                            .setNegativeButton("Later", null).show();
+                });
+            } catch (Exception e) {
+                // Offline or unexpected reply: try again next launch.
+            }
+        }).start();
+    }
+
+    private static boolean isNewer(String a, String b) {
+        String[] x = a.split("\\."), y = b.split("\\.");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int m = i < x.length ? Integer.parseInt(x[i]) : 0;
+            int n = i < y.length ? Integer.parseInt(y[i]) : 0;
+            if (m != n) return m > n;
+        }
+        return false;
     }
 
     @Override protected void onNewIntent(Intent intent) {

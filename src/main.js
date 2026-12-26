@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, Menu, session } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, Menu, session, nativeTheme, dialog, shell, net } = require('electron');
 const path = require('path');
 const { toURL } = require('./url');
 
@@ -73,7 +73,29 @@ function closeTab(id) {
   select(id === active ? tabs[Math.min(i, tabs.length - 1)].id : active);
 }
 
+const REPO = 'damarling/open-web';
+
+const isNewer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
+
+// manual: also report "up to date" and errors. The startup check stays quiet.
+async function checkForUpdates(manual) {
+  const tell = options => win && dialog.showMessageBox(win, { title: 'Open Web', ...options });
+  try {
+    const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
+    if (!res.ok && res.status !== 404) throw new Error(`GitHub answered ${res.status}`);
+    const latest = res.ok ? (await res.json()).tag_name.replace(/^v/, '') : null;
+    if (latest && isNewer(latest, app.getVersion())) {
+      const answer = await tell({ message: `Open Web ${latest} is available`,
+        detail: `You have ${app.getVersion()}.`, buttons: ['Download', 'Later'], cancelId: 1 });
+      if (answer?.response === 0) shell.openExternal(`https://github.com/${REPO}/releases/latest`);
+    } else if (manual) tell({ message: 'No newer version found' });
+  } catch (err) {
+    if (manual) tell({ message: "Couldn't check for updates", detail: err.message });
+  }
+}
+
 const actions = {
+  update: () => checkForUpdates(true),
   new: () => newTab(),
   close: id => closeTab(id ?? active),
   select,
@@ -84,10 +106,19 @@ const actions = {
   go: text => { const url = toURL(text); if (url) { wc()?.loadURL(url); wc()?.focus(); } }
 };
 
+// Colors of the minimize, maximize and close buttons, matching the tab strip.
+const overlay = () => ({
+  color: nativeTheme.shouldUseDarkColors ? '#0d2628' : '#c9dedb',
+  symbolColor: nativeTheme.shouldUseDarkColors ? '#e4f3f0' : '#10302f',
+  height: 37
+});
+
 function createWindow() {
   tabs = [];
   win = new BrowserWindow({ width: 1200, height: 800, minWidth: 480, title: 'Open Web',
+    titleBarStyle: 'hidden', titleBarOverlay: overlay(),
     webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  win.setMenuBarVisibility(false); // shortcuts keep working
   win.loadFile(path.join(__dirname, 'ui.html'));
   win.webContents.once('did-finish-load', () => newTab());
   win.on('resize', layout);
@@ -116,6 +147,10 @@ app.whenReady().then(() => {
     { role: 'editMenu' }
   ]));
   createWindow();
+  setTimeout(() => checkForUpdates(false), 3000);
+  nativeTheme.on('updated', () => {
+    if (win && process.platform !== 'darwin') win.setTitleBarOverlay(overlay());
+  });
   app.on('activate', () => { if (!win) createWindow(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

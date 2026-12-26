@@ -1,4 +1,8 @@
 plugins { id "com.android.application" }
+// The version comes from package.json, so there is only one place to change it.
+def appVersion = new groovy.json.JsonSlurper().parse(file("../../package.json")).version
+def (major, minor, patch) = appVersion.tokenize('.')*.toInteger()
+
 android {
     namespace "org.openweb.browser"
     compileSdk 35
@@ -6,7 +10,7 @@ android {
         applicationId "org.openweb.browser"
         minSdk 29
         targetSdk 35
-        versionCode 1
-        versionName "0.1.0"
+        versionCode major * 10000 + minor * 100 + patch
+        versionName appVersion
     }
 }

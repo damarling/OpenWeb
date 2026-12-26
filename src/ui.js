@@ -32,3 +32,4 @@ $('reload').onclick = () => browser.act(tab?.loading ? 'stop' : 'reload');
 address.onkeydown = e => { if (e.key === 'Enter') browser.act('go', address.value); };
 address.onfocus = () => address.select();
 browser.onFocusAddress(() => { address.focus(); address.select(); });
+$('update').onclick = () => browser.act('update');
