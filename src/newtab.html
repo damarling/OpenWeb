@@ -1,10 +1,45 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>New tab</title>
-<style>:root{color-scheme:light dark}body{font:16px system-ui,sans-serif;display:grid;place-content:center;justify-items:center;height:90vh}</style>
-<picture><source srcset="logo-dark.png" media="(prefers-color-scheme: dark)"><img src="logo-light.png" width="160" alt=""></picture>
+<style>
+:root{color-scheme:light dark;background:#fff}
+@media (prefers-color-scheme:dark){:root{background:#000}}
+body{font:16px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:16px;padding-top:12vh;margin:0}
+h1{margin:0}
+input,button,a,summary{font:inherit;border-radius:10px}
+input{padding:10px 14px;border:1px solid gray}
+#q{width:min(560px,80vw);border-radius:24px}
+#list{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:640px}
+.tile,details{background:Canvas;color:CanvasText;border:1px solid gray;border-radius:10px;padding:8px 12px}
+.tile a{color:inherit;text-decoration:none;margin-right:8px}
+.tile button{border:0;background:none;color:inherit;cursor:pointer}
+body.custom h1,body.custom picture img{background:Canvas;color:CanvasText;padding:8px;border-radius:12px}
+</style>
+<picture><source srcset="logo-dark.png" media="(prefers-color-scheme: dark)"><img src="logo-light.png" width="140" alt=""></picture>
 <h1>openweb</h1>
+<form id="search"><input id="q" aria-label="Search" placeholder="Search or enter an address" autocomplete="off"></form>
+<div id="list"></div>
+<details><summary>+ Add shortcut</summary>
+  <form id="add"><input id="name" placeholder="Name"> <input id="url" placeholder="example.com" required> <button>Add</button></form>
+</details>
 <script>
-const bg = new URLSearchParams(location.search).get('bg');
-if (/^#[0-9a-f]{6}$/i.test(bg)) document.body.insertAdjacentHTML('beforeend', `<style>html{background:${bg}}body{color:#111}h1,img{background:#fff;padding:8px;border-radius:12px}img{content:url(logo-light.png)}</style>`);
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+// The browser intercepts openweb: links, only from this page.
+const send = (action, data) => { location.href = `openweb://${action}?${new URLSearchParams(data)}`; };
+const bg = params.get('bg'), img = params.get('img');
+if (img) document.documentElement.style.background = `url("${img}") center / cover fixed`;
+else if (/^#[0-9a-f]{6}$/i.test(bg)) document.documentElement.style.background = bg;
+if (img || bg) document.body.className = 'custom';
+JSON.parse(params.get('shortcuts') || '[]').forEach((s, i) => {
+  const tile = document.createElement('div'), link = document.createElement('a'), remove = document.createElement('button');
+  tile.className = 'tile';
+  link.href = s.url; link.textContent = s.name;
+  remove.textContent = '×'; remove.title = 'Remove shortcut';
+  remove.onclick = () => send('remove', { i });
+  tile.append(link, remove);
+  $('list').append(tile);
+});
+$('search').onsubmit = e => { e.preventDefault(); send('go', { q: $('q').value }); };
+$('add').onsubmit = e => { e.preventDefault(); send('add', { name: $('name').value, url: $('url').value }); };
 </script>

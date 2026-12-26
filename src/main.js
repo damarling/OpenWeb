@@ -1,6 +1,7 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, Menu, session, nativeTheme, dialog, shell, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { pathToFileURL } = require('url');
 const { toURL, ENGINES } = require('./url');
 
 const TOOLBAR = 84; // must match the toolbar height in ui.html
@@ -18,11 +19,11 @@ function saveBookmarks() {
 }
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-let search = ENGINES.Google, theme = 'system', background = '';
+let search = ENGINES.Google, theme = 'system', background = '', side = false, shortcuts = [], image = '';
 let history = [];
 const historyFile = () => path.join(app.getPath('userData'), 'history.json');
 const saveHistory = () => fs.writeFileSync(historyFile(), JSON.stringify(history));
-const saveSettings = () => fs.writeFileSync(settingsFile(), JSON.stringify({ search, theme, background }));
+const saveSettings = () => fs.writeFileSync(settingsFile(), JSON.stringify({ search, theme, background, side, shortcuts, image }));
 function setSearch(template) {
   search = template;
   saveSettings();
@@ -34,7 +35,7 @@ function lockDown(ses) {
   ses.setPermissionCheckHandler(() => false);
 }
 
-const REPO = 'damarling/open-web';
+const REPO = 'damarling/openweb';
 
 const isNewer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 
@@ -58,8 +59,8 @@ async function checkForUpdates(manual) {
 // Minimize, maximize and close button colors, matching the tab strip.
 function overlay(isPrivate) {
   const dark = isPrivate || nativeTheme.shouldUseDarkColors;
-  return { color: isPrivate ? '#2b1b47' : dark ? '#0d2628' : '#c9dedb',
-    symbolColor: dark ? '#f0ecfa' : '#10302f', height: 37 };
+  return { color: isPrivate ? '#2b1b47' : dark ? '#000000' : '#e4e4e4',
+    symbolColor: dark ? '#f2f2f2' : '#111111', height: 37 };
 }
 
 function createWindow(isPrivate = false) {
@@ -68,7 +69,7 @@ function createWindow(isPrivate = false) {
   const ses = partition ? session.fromPartition(partition) : session.defaultSession;
   if (isPrivate) lockDown(ses);
   const tabs = [];
-  let active = null, nextId = 1;
+  let active = null, nextId = 1, settingsOpen = false;
   const win = new BrowserWindow({ width: 1200, height: 800, minWidth: 480,
     title: isPrivate ? 'openweb (private)' : 'openweb',
     titleBarStyle: 'hidden', titleBarOverlay: overlay(isPrivate),
@@ -80,7 +81,7 @@ function createWindow(isPrivate = false) {
   function send() {
     if (win.isDestroyed()) return;
     win.webContents.send('state', {
-      active, isPrivate,
+      active, isPrivate, side, settingsOpen, settings: { search, theme, background }, engines: ENGINES,
       tabs: tabs.map(({ id, view }) => {
         const c = view.webContents, url = c.getURL(), home = isHome(url);
         return { id, title: home ? 'New tab' : c.getTitle() || url, url: home ? '' : url,
@@ -93,12 +94,16 @@ function createWindow(isPrivate = false) {
 
   function layout() {
     const { width, height } = win.getContentBounds();
-    tabs.find(t => t.id === active)?.view.setBounds({ x: 0, y: TOOLBAR, width, height: Math.max(0, height - TOOLBAR) });
+    const x = side ? 200 : 0, y = side ? 46 : TOOLBAR; // match ui.html
+    const view = tabs.find(t => t.id === active)?.view;
+    view?.setBounds({ x, y, width: Math.max(0, width - x), height: Math.max(0, height - y) });
+    view?.setVisible(!settingsOpen);
   }
 
   function select(id) {
     for (const t of tabs) t.view.setVisible(t.id === id);
     active = id;
+    settingsOpen = false;
     layout();
     send();
   }
@@ -131,7 +136,30 @@ function createWindow(isPrivate = false) {
       history = [{ url: visited }, ...history.filter(h => h.url !== visited)].slice(0, 500);
       saveHistory();
     });
-    url ? c.loadURL(url) : c.loadFile(HOME, { query: { bg: background } });
+    const loadHome = () => c.loadFile(HOME, { query: {
+      bg: background === 'image' ? '' : background,
+      img: background === 'image' ? image : '',
+      shortcuts: JSON.stringify(shortcuts)
+    } });
+    c.on('will-navigate', (e, target) => {
+      if (!target.startsWith('openweb:')) return;
+      e.preventDefault();
+      if (!isHome(c.getURL())) return; // websites can't use these
+      const { hostname: action, searchParams: q } = new URL(target);
+      if (action === 'go') {
+        const next = toURL(q.get('q'), search);
+        if (next) c.loadURL(next);
+        return;
+      }
+      if (action === 'add') {
+        const next = toURL(q.get('url'), search);
+        if (next && /^https?:/.test(next)) shortcuts.push({ name: q.get('name').trim() || new URL(next).hostname, url: next });
+      }
+      if (action === 'remove') shortcuts.splice(Number(q.get('i')), 1);
+      saveSettings();
+      loadHome();
+    });
+    url ? c.loadURL(url) : loadHome();
     select(id);
     if (!url) focusAddress();
   }
@@ -164,9 +192,6 @@ function createWindow(isPrivate = false) {
   function showMenu() {
     const open = url => wc()?.loadURL(url);
     const short = t => t.slice(0, 60).replace(/&/g, '&&');
-    const choice = (label, checked, click) => ({ label, type: 'radio', checked, click });
-    const setTheme = v => { theme = nativeTheme.themeSource = v; saveSettings(); };
-    const setBackground = v => { background = v; saveSettings(); };
     Menu.buildFromTemplate([
       { label: 'New tab', click: () => newTab() },
       { label: 'New private window', click: () => createWindow(true) },
@@ -175,41 +200,47 @@ function createWindow(isPrivate = false) {
       { label: 'History', submenu: history.length
         ? history.slice(0, 25).map(h => ({ label: short(h.url), click: () => open(h.url) }))
         : [{ label: 'No history yet', enabled: false }] },
-      { label: 'Settings', submenu: [
-        { label: 'General', submenu: [
-          { label: 'Search engine…', click: () => showEngines() },
-          { label: 'Clear history', click: () => { history = []; saveHistory(); } },
-          { label: 'Remove all bookmarks', click: async () => {
-            const { response } = await dialog.showMessageBox(win, { message: 'Remove all bookmarks?', buttons: ['Remove', 'Cancel'], cancelId: 1 });
-            if (response === 0) { bookmarks = []; saveBookmarks(); }
-          } },
-          { label: 'Check for updates', click: () => checkForUpdates(true) }
-        ] },
-        { label: 'Customization', submenu: [
-          { label: 'Theme', submenu: ['system', 'light', 'dark'].map(v => choice(v[0].toUpperCase() + v.slice(1), theme === v, () => setTheme(v))) },
-          { label: 'New tab background', submenu: Object.entries({ Default: '', Sky: '#cfe8ff', Mint: '#d4f2e1', Peach: '#ffe2cf', Lavender: '#e6dcff' })
-            .map(([n, v]) => choice(n, background === v, () => setBackground(v))) }
-        ] }
-      ] }
+      { label: 'Settings', click: () => showSettings(true) }
     ]).popup({ window: win });
   }
 
-  function showEngines() {
-    const radio = (label, checked, click) => ({ label, type: 'radio', checked, click });
-    const custom = !Object.values(ENGINES).includes(search);
-    Menu.buildFromTemplate([
-      ...Object.entries(ENGINES).map(([name, template]) => radio(name, search === template, () => setSearch(template))),
-      radio('Custom…', custom, () => { win.webContents.focus(); win.webContents.send('ask-engine', custom ? search : ''); })
-    ]).popup({ window: win });
+  function showSettings(open) {
+    settingsOpen = open;
+    if (open) win.webContents.focus();
+    layout();
+    send();
   }
+
+  const refreshAll = () => { saveSettings(); for (const w of windows.values()) w.refresh(); };
+  const change = ({ key, value }) => {
+    if (key === 'theme') theme = nativeTheme.themeSource = value;
+    if (key === 'background') background = value;
+    if (key === 'side') side = value;
+    refreshAll();
+  };
 
   const actions = {
-    showEngines, showMenu,
+    showMenu, change,
+    pickImage: async () => {
+      const { filePaths: [file] } = await dialog.showOpenDialog(win, { properties: ['openFile'],
+        filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] });
+      if (!file) return send();
+      const copy = path.join(app.getPath('userData'), 'background' + path.extname(file).toLowerCase());
+      fs.copyFileSync(file, copy);
+      image = pathToFileURL(copy).href + '?t=' + Date.now();
+      background = 'image';
+      refreshAll();
+    },
+    openSettings: () => showSettings(true),
+    closeSettings: () => showSettings(false),
+    clearHistory: () => { history = []; saveHistory(); },
+    clearBookmarks: () => { bookmarks = []; saveBookmarks(); },
     setEngine: text => {
       const template = String(text).trim();
       if (/^https?:\/\/\S+$/.test(template) && template.includes('%s')) setSearch(template);
-      else dialog.showMessageBox(win, { message: 'Search engine not changed',
+      else return dialog.showMessageBox(win, { message: 'Search engine not changed',
         detail: 'The address must start with https:// and contain %s where the search words go.' });
+      send();
     },
     new: () => newTab(), close: closeTab, select, focusAddress, toggleBookmark, showBookmarks,
     private: () => createWindow(true),
@@ -221,7 +252,7 @@ function createWindow(isPrivate = false) {
     go: text => { const url = toURL(text, search); if (url) { wc()?.loadURL(url); wc()?.focus(); } }
   };
 
-  windows.set(uiId, { win, isPrivate, actions, send });
+  windows.set(uiId, { win, isPrivate, actions, send, refresh: () => { layout(); send(); } });
   win.setMenuBarVisibility(false); // shortcuts keep working
   win.loadFile(path.join(__dirname, 'ui.html'));
   win.webContents.once('did-finish-load', () => newTab());
@@ -240,7 +271,7 @@ ipcMain.on('action', (e, name, arg) => {
 
 app.whenReady().then(() => {
   try { bookmarks = JSON.parse(fs.readFileSync(bookmarkFile(), 'utf8')); } catch { /* none saved yet */ }
-  try { ({ search = search, theme = theme, background = background } = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); } catch { /* default */ }
+  try { ({ search = search, theme = theme, background = background, side = side, shortcuts = shortcuts, image = image } = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); } catch { /* default */ }
   try { history = JSON.parse(fs.readFileSync(historyFile(), 'utf8')); } catch { /* none yet */ }
   nativeTheme.themeSource = theme;
   lockDown(session.defaultSession);

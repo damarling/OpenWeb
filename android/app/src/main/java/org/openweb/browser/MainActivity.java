@@ -23,17 +23,19 @@ public class MainActivity extends Activity {
     private EditText address;
     private FrameLayout pages;
     private Button tabsButton;
+    private LinearLayout root, bar;
+    private int themeRes;
 
     @Override protected void onCreate(Bundle state) {
         String theme = read("theme.txt", "system");
-        setTheme(theme.equals("light") ? android.R.style.Theme_DeviceDefault_Light_NoActionBar
+        setTheme(themeRes = theme.equals("light") ? android.R.style.Theme_DeviceDefault_Light_NoActionBar
                 : theme.equals("dark") ? android.R.style.Theme_DeviceDefault_NoActionBar
                 : android.R.style.Theme_DeviceDefault_DayNight);
         super.onCreate(state);
         getWindow().setTitle("openweb");
         if (getActionBar() != null) getActionBar().hide();
 
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setOnApplyWindowInsetsListener((v, in) -> {
             v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(),
@@ -41,7 +43,7 @@ public class MainActivity extends Activity {
             return in.consumeSystemWindowInsets();
         });
 
-        LinearLayout bar = new LinearLayout(this);
+        bar = new LinearLayout(this);
         address = new EditText(this);
         address.setSingleLine();
         address.setHint("Search or enter address");
@@ -69,8 +71,16 @@ public class MainActivity extends Activity {
         pages = new FrameLayout(this);
         root.addView(bar);
         root.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
+        placeBar();
         setContentView(root);
-        newTab(getIntent().getDataString());
+        if (!isPrivate() && state == null) removePrivateLeftovers();
+        List<String> saved = state == null ? null : state.getStringArrayList("urls");
+        if (saved == null) newTab(getIntent().getDataString());
+        else {
+            int current = state.getInt("current");
+            for (String url : saved) newTab(url.isEmpty() ? null : url);
+            select(tabs.get(current));
+        }
         if (state == null && !isPrivate()) checkForUpdates();
     }
 
@@ -78,7 +88,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
-                        "https://api.github.com/repos/damarling/open-web/releases/latest").openConnection();
+                        "https://api.github.com/repos/damarling/openweb/releases/latest").openConnection();
                 c.setConnectTimeout(10000);
                 c.setReadTimeout(10000);
                 if (c.getResponseCode() != 200) return;
@@ -141,6 +151,12 @@ public class MainActivity extends Activity {
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String scheme = String.valueOf(r.getUrl().getScheme());
+                String from = v.getUrl();
+                if (scheme.equals("openweb") && r.hasGesture() && (from == null || !from.startsWith("http"))) {
+                    if ("add".equals(r.getUrl().getHost())) addShortcut(v);
+                    else removeShortcut(v);
+                    return true;
+                }
                 if (scheme.equals("http") || scheme.equals("https")) return false;
                 if ((scheme.equals("mailto") || scheme.equals("tel")) && r.hasGesture()) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); }
@@ -163,15 +179,7 @@ public class MainActivity extends Activity {
         select(w);
         if (url != null) w.loadUrl(url);
         else {
-            boolean dark = (getResources().getConfiguration().uiMode & 48) == 32;
-            String theme = read("theme.txt", "system");
-            if (!theme.equals("system")) dark = theme.equals("dark");
-            String bg = read("background.txt", "");
-            if (bg.isEmpty()) bg = dark ? "#000000" : "#ffffff";
-            else dark = false;
-            w.loadDataWithBaseURL("file:///android_res/drawable/", "<title>New tab</title><meta name=viewport content='width=device-width'>"
-                    + "<body style='background:" + bg + ";color:" + (dark ? "#fff" : "#000") + ";font-family:sans-serif;text-align:center;padding-top:20vh'>"
-                    + "<img width=140 src='icon.png' style='border-radius:24px'><h1>openweb</h1>", "text/html", "utf-8", null);
+            showHome(w);
             address.requestFocus();
         }
     }
@@ -260,42 +268,177 @@ public class MainActivity extends Activity {
         else select(old == web ? tabs.get(Math.min(i, tabs.size() - 1)) : web);
     }
 
-    private void showTabs() {
-        LinearLayout list = new LinearLayout(this);
+    private org.json.JSONArray shortcuts() {
+        try {
+            return new org.json.JSONArray(read("shortcuts.json", "[]"));
+        } catch (org.json.JSONException e) {
+            return new org.json.JSONArray();
+        }
+    }
+
+    private void showHome(WebView w) {
+        boolean dark = (getResources().getConfiguration().uiMode & 48) == 32;
+        String theme = read("theme.txt", "system");
+        if (!theme.equals("system")) dark = theme.equals("dark");
+        String bg = read("background.txt", ""), card = dark ? "#222" : "#fff", ink = dark ? "#fff" : "#000";
+        String style = "background:" + (bg.startsWith("#") ? bg : dark ? "#000" : "#fff");
+        if (bg.equals("image")) {
+            try (java.io.InputStream in = openFileInput("background.jpg")) {
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[65536];
+                for (int n; (n = in.read(buffer)) > 0; ) bytes.write(buffer, 0, n);
+                style = "background:url(data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes.toByteArray(),
+                        android.util.Base64.NO_WRAP) + ") center/cover fixed";
+            } catch (java.io.IOException e) {
+                // No saved picture: keep the plain color.
+            }
+        }
+        StringBuilder html = new StringBuilder("<title>New tab</title><meta name=viewport content='width=device-width'>"
+                + "<style>html{min-height:100%;" + style + "}body{font-family:sans-serif;text-align:center;padding-top:14vh}"
+                + "a,h1{display:inline-block;background:" + card + ";color:" + ink + ";padding:10px 14px;margin:5px;border-radius:12px;text-decoration:none}</style>"
+                + "<img width=130 src='" + (dark ? "logo_dark.png" : "logo_light.png") + "'><br><h1>openweb</h1><div>");
+        org.json.JSONArray list = shortcuts();
+        for (int i = 0; i < list.length(); i++) {
+            org.json.JSONObject s = list.optJSONObject(i);
+            html.append("<a href='").append(android.text.TextUtils.htmlEncode(s.optString("url"))).append("'>")
+                    .append(android.text.TextUtils.htmlEncode(s.optString("name"))).append("</a>");
+        }
+        html.append("</div><a href='openweb://add'>+ Add shortcut</a>");
+        if (list.length() > 0) html.append("<a href='openweb://remove'>Remove</a>");
+        w.loadDataWithBaseURL("file:///android_res/drawable/", html.toString(), "text/html", "utf-8", null);
+    }
+
+    private void addShortcut(WebView home) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        EditText name = new EditText(this), url = new EditText(this);
+        name.setHint("Name");
+        name.setSingleLine();
+        url.setHint("example.com");
+        url.setSingleLine();
+        form.addView(name);
+        form.addView(url);
+        new AlertDialog.Builder(this).setTitle("Add shortcut").setView(form)
+                .setPositiveButton("Add", (d, i) -> {
+                    String u = url.getText().toString().trim();
+                    if (!u.matches("(?i)https?://.*")) u = "https://" + u;
+                    String host = Uri.parse(u).getHost(), n = name.getText().toString().trim();
+                    if (host == null || !host.contains(".")) {
+                        toast("Enter a website address");
+                        return;
+                    }
+                    try {
+                        write("shortcuts.json", shortcuts().put(new org.json.JSONObject()
+                                .put("name", n.isEmpty() ? host : n).put("url", u)).toString());
+                    } catch (org.json.JSONException e) {
+                        toast("Couldn't save");
+                    }
+                    showHome(home);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void removeShortcut(WebView home) {
+        org.json.JSONArray list = shortcuts();
+        String[] names = new String[list.length()];
+        for (int i = 0; i < names.length; i++) names[i] = list.optJSONObject(i).optString("name");
+        choose("Remove shortcut", names, i -> {
+            list.remove(i);
+            write("shortcuts.json", list.toString());
+            showHome(home);
+        });
+    }
+
+    private void pickImage() {
+        startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 1);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != 1 || result != RESULT_OK || data == null || data.getData() == null) return;
+        try (java.io.OutputStream out = openFileOutput("background.jpg", MODE_PRIVATE)) {
+            android.graphics.Bitmap picture = android.graphics.ImageDecoder.decodeBitmap(
+                    android.graphics.ImageDecoder.createSource(getContentResolver(), data.getData()), (decoder, info, source) -> {
+                        int longest = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                        decoder.setTargetSampleSize(Math.max(1, longest / 1200));
+                        decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
+                    });
+            picture.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out);
+            write("background.txt", "image");
+            toast("Background set. Open a new tab to see it");
+        } catch (java.io.IOException e) {
+            toast("Couldn't use that picture");
+        }
+    }
+
+    // Keeps the open tabs when the screen is rebuilt, such as after a theme change.
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        ArrayList<String> urls = new ArrayList<>();
+        for (WebView t : tabs) {
+            String url = t.getUrl();
+            urls.add(url != null && url.startsWith("http") ? url : "");
+        }
+        out.putStringArrayList("urls", urls);
+        out.putInt("current", tabs.indexOf(web));
+    }
+
+    private void placeBar() {
+        root.removeView(bar);
+        root.addView(bar, read("bar.txt", "top").equals("bottom") ? root.getChildCount() : 0);
+    }
+
+    // A full-screen page with a back arrow. Returns the column to fill.
+    private LinearLayout page(Dialog dialog, String title) {
+        LinearLayout screen = new LinearLayout(dialog.getContext()), list = new LinearLayout(dialog.getContext());
+        screen.setOrientation(LinearLayout.VERTICAL);
         list.setOrientation(LinearLayout.VERTICAL);
-        ScrollView scroll = new ScrollView(this);
+        screen.setOnApplyWindowInsetsListener((v, in) -> {
+            v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(),
+                    in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
+            return in.consumeSystemWindowInsets();
+        });
+        screen.addView(row(dialog, "←  " + title, 22, v -> dialog.dismiss()));
+        ScrollView scroll = new ScrollView(dialog.getContext());
         scroll.addView(list);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(isPrivate() ? "Private tabs" : "Tabs")
-                .setView(scroll)
-                .setPositiveButton("New tab", (d, i) -> newTab(null))
-                .setNegativeButton("Done", null)
-                .create();
-        fillTabs(list, dialog);
+        screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        dialog.setContentView(screen);
+        return list;
+    }
+
+    private TextView row(Dialog dialog, String text, int size, View.OnClickListener click) {
+        TextView t = new TextView(dialog.getContext());
+        t.setText(text);
+        t.setTextSize(size);
+        t.setPadding(48, 36, 48, 36);
+        t.setOnClickListener(click);
+        return t;
+    }
+
+    private void showTabs() {
+        Dialog dialog = new Dialog(this, themeRes);
+        fillTabs(page(dialog, isPrivate() ? "Private tabs" : "Tabs"), dialog);
         dialog.show();
     }
 
-    private void fillTabs(LinearLayout list, AlertDialog dialog) {
+    private void fillTabs(LinearLayout list, Dialog dialog) {
         list.removeAllViews();
+        list.addView(row(dialog, "+  New tab", 18, v -> { dialog.dismiss(); newTab(null); }));
         for (WebView t : tabs) {
             String url = t.getUrl(), title = t.getTitle();
             boolean blank = url == null || !url.startsWith("http");
             String name = blank || title == null || title.isEmpty() ? "New tab" : title;
-            LinearLayout row = new LinearLayout(this);
-            TextView label = new TextView(this);
-            label.setText((t == web ? "● " : "") + name + (blank ? "" : "\n" + Uri.parse(url).getHost()));
+            LinearLayout line = new LinearLayout(dialog.getContext());
+            TextView label = row(dialog, (t == web ? "● " : "") + name + (blank ? "" : "\n" + Uri.parse(url).getHost()), 16,
+                    v -> { select(t); dialog.dismiss(); });
             label.setMaxLines(2);
-            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            label.setTextSize(16);
-            label.setPadding(48, 28, 16, 28);
-            label.setOnClickListener(v -> { select(t); dialog.dismiss(); });
-            row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-            row.addView(button("✕", v -> {
+            line.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            line.addView(row(dialog, "✕", 18, v -> {
                 closeTab(t);
                 if (isFinishing()) dialog.dismiss();
                 else fillTabs(list, dialog);
             }));
-            list.addView(row);
+            list.addView(line);
         }
     }
 
@@ -388,23 +531,33 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        choose("Settings", new String[]{"General", "Customization"}, section -> {
-            if (section == 0) choose("General", new String[]{"Search engine", "Clear history", "Remove all bookmarks"}, i -> {
-                if (i == 0) showEngines();
-                else if (i == 1) write("history.txt", "");
-                else new AlertDialog.Builder(this).setTitle("Remove all bookmarks?")
-                        .setPositiveButton("Remove", (d, n) -> write("bookmarks.json", "[]"))
-                        .setNegativeButton("Cancel", null).show();
-            });
-            else choose("Customization", new String[]{"Theme", "New tab background"}, i -> {
-                if (i == 0) choose("Theme", new String[]{"System", "Light", "Dark"}, t -> {
-                    write("theme.txt", new String[]{"system", "light", "dark"}[t]);
-                    toast("Close and reopen openweb to apply");
-                });
-                else choose("New tab background", new String[]{"Default", "Sky", "Mint", "Peach", "Lavender"},
-                        c -> write("background.txt", new String[]{"", "#cfe8ff", "#d4f2e1", "#ffe2cf", "#e6dcff"}[c]));
-            });
-        });
+        Dialog dialog = new Dialog(this, themeRes);
+        LinearLayout list = page(dialog, "Settings");
+        list.addView(row(dialog, "GENERAL", 13, null));
+        list.addView(row(dialog, "Search engine", 18, v -> showEngines()));
+        list.addView(row(dialog, "Clear history", 18, v -> { write("history.txt", ""); toast("History cleared"); }));
+        list.addView(row(dialog, "Remove all bookmarks", 18, v -> new AlertDialog.Builder(this)
+                .setTitle("Remove all bookmarks?")
+                .setPositiveButton("Remove", (d, n) -> write("bookmarks.json", "[]"))
+                .setNegativeButton("Cancel", null).show()));
+        list.addView(row(dialog, "CUSTOMIZATION", 13, null));
+        list.addView(row(dialog, "Address bar position", 18, v ->
+                choose("Address bar", new String[]{"Top", "Bottom"}, i -> {
+                    write("bar.txt", i == 0 ? "top" : "bottom");
+                    placeBar();
+                })));
+        list.addView(row(dialog, "Theme", 18, v ->
+                choose("Theme", new String[]{"System", "Light", "Dark"}, i -> {
+                    write("theme.txt", new String[]{"system", "light", "dark"}[i]);
+                    dialog.dismiss();
+                    recreate();
+                })));
+        list.addView(row(dialog, "New tab background", 18, v ->
+                choose("New tab background", new String[]{"Default", "Sky", "Mint", "Peach", "Lavender", "Custom image…"}, i -> {
+                    if (i == 5) pickImage();
+                    else write("background.txt", new String[]{"", "#cfe8ff", "#d4f2e1", "#ffe2cf", "#e6dcff"}[i]);
+                })));
+        dialog.show();
     }
 
     // Downloads the new APK and hands it to Android's installer, which asks the user to confirm.
@@ -427,7 +580,7 @@ public class MainActivity extends Activity {
                 int id = installer.createSession(new android.content.pm.PackageInstaller.SessionParams(
                         android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL));
                 try (android.content.pm.PackageInstaller.Session session = installer.openSession(id)) {
-                    java.net.URL url = new java.net.URL("https://github.com/damarling/open-web/releases/download/v"
+                    java.net.URL url = new java.net.URL("https://github.com/damarling/openweb/releases/download/v"
                             + version + "/open-web-android.apk");
                     try (java.io.InputStream in = url.openStream();
                          java.io.OutputStream out = session.openWrite("update", 0, -1)) {
@@ -443,6 +596,33 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> toast("Update download failed"));
             }
         }).start();
+    }
+
+    // Save sign-in cookies to disk as soon as the app leaves the screen.
+    @Override protected void onPause() {
+        super.onPause();
+        if (!isPrivate()) CookieManager.getInstance().flush();
+    }
+
+    // If the app was killed during private browsing, delete what it left behind.
+    private void removePrivateLeftovers() {
+        ActivityManager manager = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        for (ActivityManager.RunningAppProcessInfo p : manager.getRunningAppProcesses())
+            if (p.processName.endsWith(":private")) return;
+        for (java.io.File dir : new java.io.File[]{getDataDir(), getCacheDir()}) {
+            java.io.File[] children = dir.listFiles();
+            if (children == null) continue;
+            for (java.io.File child : children) {
+                String name = child.getName().toLowerCase(Locale.ROOT);
+                if (name.contains("webview") && name.contains("private")) delete(child);
+            }
+        }
+    }
+
+    private static void delete(java.io.File file) {
+        java.io.File[] children = file.listFiles();
+        if (children != null) for (java.io.File child : children) delete(child);
+        file.delete();
     }
 
     private void go(String input) {

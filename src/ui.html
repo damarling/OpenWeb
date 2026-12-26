@@ -4,10 +4,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'">
 <title>openweb</title>
 <style>
-:root{color-scheme:light dark;--frame:#c9dedb;--bar:#f3f9f8;--ink:#10302f;--accent:#08736c}
-@media (prefers-color-scheme:dark){:root{--frame:#0d2628;--bar:#17393b;--ink:#e4f3f0;--accent:#62d3c5}}
+:root{color-scheme:light dark;--frame:#e4e4e4;--bar:#fff;--ink:#111;--accent:#444}
+@media (prefers-color-scheme:dark){:root{--frame:#000;--bar:#1b1b1b;--ink:#f2f2f2;--accent:#ddd}}
 *{box-sizing:border-box;margin:0}
-body{height:84px;overflow:hidden;background:var(--frame);color:var(--ink);font:13px system-ui,sans-serif;user-select:none}
+body{height:100vh;overflow:hidden;background:var(--frame);color:var(--ink);font:13px system-ui,sans-serif;user-select:none}
 button,input{font:inherit;color:inherit;border:0;background:none}
 button{cursor:pointer;border-radius:6px;min-width:30px;height:30px}
 button:hover:enabled{background:color-mix(in srgb,var(--ink) 12%,transparent)}
@@ -23,6 +23,17 @@ button:disabled{opacity:.3}
 nav{height:46px;display:flex;align-items:center;gap:4px;padding:0 8px;background:var(--bar)}
 #address{flex:1;height:32px;padding:0 16px;border-radius:16px;background:Canvas;color:CanvasText;border:1px solid var(--frame);user-select:text}
 body.private{color-scheme:dark;--frame:#2b1b47;--bar:#43306a;--ink:#f0ecfa;--accent:#c3a6ff}
+body.side #strip{position:fixed;top:46px;bottom:0;left:0;width:200px;height:auto;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:8px;overflow-y:auto;-webkit-app-region:no-drag}
+body.side .tab{flex:none;border-radius:8px}
+body.side nav{-webkit-app-region:drag;padding-left:calc(env(titlebar-area-x,0px) + 8px);padding-right:calc(100% - env(titlebar-area-x,0px) - env(titlebar-area-width,100%) + 24px)}
+nav button,#address{-webkit-app-region:no-drag}
+#settings{position:fixed;inset:var(--top,84px) 0 0;overflow:auto;background:var(--bar);padding:24px}
+body.side #settings{--top:46px;left:200px}
+#settings[hidden]{display:none}
+#settings div{max-width:520px;margin:auto;display:grid;gap:12px}
+#settings label{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#settings select,#custom{background:Canvas;color:CanvasText;padding:6px;border-radius:6px;border:1px solid var(--frame)}
+#settings button{border:1px solid var(--accent);padding:0 12px}
 </style>
 <div id="strip"></div>
 <nav>
@@ -33,5 +44,20 @@ body.private{color-scheme:dark;--frame:#2b1b47;--bar:#43306a;--ink:#f0ecfa;--acc
   <button id="star" aria-label="Bookmark this page" title="Bookmark this page">☆</button>
   <button id="menu" aria-label="Menu" title="Menu">⋮</button>
 </nav>
+<main id="settings" hidden><div>
+  <h1>Settings</h1>
+  <h2>General</h2>
+  <label>Search engine <select id="engine"></select></label>
+  <input id="custom" aria-label="Custom search address" placeholder="Custom: https://…?q=%s, then Enter">
+  <button data-act="clearHistory">Clear history</button>
+  <button data-act="clearBookmarks">Remove all bookmarks</button>
+  <button data-act="update">Check for updates</button>
+  <h2>Customization</h2>
+  <label>Tabs <select id="side"><option value="">Top</option><option value="1">Side</option></select></label>
+  <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  <label>New tab background <select id="background"><option value="">Default</option><option value="#cfe8ff">Sky</option><option value="#d4f2e1">Mint</option><option value="#ffe2cf">Peach</option><option value="#e6dcff">Lavender</option><option value="image">Custom image</option></select></label>
+  <button data-act="pickImage">Choose a background image…</button>
+  <button data-act="closeSettings">Done</button>
+</div></main>
 <script src="ui.js"></script>
 </html>
