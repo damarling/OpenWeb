@@ -1,7 +1,7 @@
 {
   "name": "open-web",
   "productName": "openweb",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "A small open source web browser",
   "main": "src/main.js",
   "license": "MIT",
