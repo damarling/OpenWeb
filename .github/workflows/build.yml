@@ -12,15 +12,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
       - name: Build APK
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
           file=$(find . -path '*android/settings.gradle' | head -n 1)
           [ -n "$file" ] || { echo "The android folder is missing from the repository"; exit 1; }
-          gradle -p "$(dirname "$file")" assembleDebug
+          [ -n "$KEYSTORE" ] || { echo "Add the ANDROID_KEYSTORE and ANDROID_KEY_PASSWORD secrets"; exit 1; }
+          dir=$(dirname "$file")
+          echo "$KEYSTORE" | base64 -d > "$dir/app/release.p12"
+          gradle -p "$dir" assembleRelease
+          mv "$dir/app/build/outputs/apk/release/app-release.apk" "$dir/app/build/outputs/apk/release/open-web-android.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: open-web-android
-          path: "**/build/outputs/apk/debug/*.apk"
+          path: "**/build/outputs/apk/release/*.apk"
           if-no-files-found: error
   desktop:
     strategy:
