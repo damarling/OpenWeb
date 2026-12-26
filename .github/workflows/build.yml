@@ -48,3 +48,21 @@ jobs:
             **/dist/*.dmg
             **/dist/*.AppImage
           if-no-files-found: error
+  release:
+    needs: [android, desktop]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: built }
+      - name: Publish a release for a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(jq -r .version package.json)"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag already released"; exit 0; fi
+          find built -type f \( -name '*.apk' -o -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -print0 |
+            xargs -0 sh -c 'gh release create "$0" "$@" --target "$GITHUB_SHA" --title "Open Web $0" --generate-notes' "$tag"
