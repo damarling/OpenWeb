@@ -5,6 +5,32 @@
   "description": "A small open source web browser",
   "main": "src/main.js",
   "license": "MIT",
-  "scripts": { "start": "electron ." },
-  "devDependencies": { "electron": "^45.8.2" }
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "author": "Open Web contributors",
+  "build": {
+    "appId": "org.openweb.browser",
+    "productName": "Open Web",
+    "files": [
+      "src/**/*"
+    ],
+    "artifactName": "open-web-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg",
+      "identity": null
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Network"
+    }
+  }
 }
