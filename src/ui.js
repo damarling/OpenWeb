@@ -21,12 +21,21 @@ browser.onState(({ tabs, active, isPrivate, side, settingsOpen, settings, engine
   document.body.classList.toggle('private', isPrivate);
   address.placeholder = isPrivate ? 'Private: search or enter an address' : 'Search or enter an address';
   tab = tabs.find(t => t.id === active);
-  strip.replaceChildren(...tabs.map(t => {
+  strip.replaceChildren(...tabs.map((t, i) => {
     const el = document.createElement('div');
     el.className = 'tab' + (t.id === active ? ' on' : '');
     const close = button('×', 'Close tab', () => browser.act('close', t.id));
     el.append(button(t.title, t.title, () => browser.act('select', t.id)), close);
-    return el;
+    el.oncontextmenu = () => browser.act('groupMenu', t.id);
+    if (!t.group) return el;
+    el.classList.add('g-' + t.group);
+    if (tabs[i - 1]?.group === t.group) return el;
+    const chip = document.createElement('span');
+    chip.className = 'chip g-' + t.group;
+    chip.textContent = t.group;
+    const wrap = document.createDocumentFragment();
+    wrap.append(chip, el);
+    return wrap;
   }), button('+', 'New tab', () => browser.act('new')));
   if (!tab) return;
   if (active !== lastActive || document.activeElement !== address) address.value = tab.url;

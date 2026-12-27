@@ -34,6 +34,11 @@ body.side #settings{--top:46px;left:200px}
 #settings label{display:flex;justify-content:space-between;align-items:center;gap:12px}
 #settings select,#custom{background:Canvas;color:CanvasText;padding:6px;border-radius:6px;border:1px solid var(--frame)}
 #settings button{border:1px solid var(--accent);padding:0 12px}
+nav button{min-width:40px;height:38px;font-size:22px}
+#strip button{font-size:18px}
+.g-Red{--g:#e5484d}.g-Blue{--g:#3e8ef7}.g-Green{--g:#30a46c}.g-Yellow{--g:#e2b100}.g-Purple{--g:#8e4ec6}
+.tab[class*=g-]{box-shadow:inset 0 3px var(--g)}
+.chip{flex:none;align-self:center;background:var(--g);color:#fff;border-radius:6px;padding:2px 6px;font-size:11px}
 </style>
 <div id="strip"></div>
 <nav>
@@ -51,6 +56,7 @@ body.side #settings{--top:46px;left:200px}
   <input id="custom" aria-label="Custom search address" placeholder="Custom: https://…?q=%s, then Enter">
   <button data-act="clearHistory">Clear history</button>
   <button data-act="clearBookmarks">Remove all bookmarks</button>
+  <button data-act="makeDefault">Set as default browser</button>
   <button data-act="update">Check for updates</button>
   <h2>Customization</h2>
   <label>Tabs <select id="side"><option value="">Top</option><option value="1">Side</option></select></label>

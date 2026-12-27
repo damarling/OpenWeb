@@ -26,6 +26,8 @@ public class MainActivity extends Activity {
     private LinearLayout root, bar;
     private int themeRes;
     private ProgressBar progress;
+    private final Map<WebView, String> groups = new HashMap<>();
+    private static final String[] GROUPS = {"Red", "Blue", "Green", "Yellow", "Purple", "No group"};
 
     @Override protected void onCreate(Bundle state) {
         String theme = read("theme.txt", "system");
@@ -82,6 +84,9 @@ public class MainActivity extends Activity {
         else {
             int current = state.getInt("current");
             for (String url : saved) newTab(url.isEmpty() ? null : url);
+            List<String> names = state.getStringArrayList("groups");
+            for (int i = 0; names != null && i < names.size(); i++)
+                if (!names.get(i).isEmpty()) groups.put(tabs.get(i), names.get(i));
             select(tabs.get(current));
         }
         if (state == null && !isPrivate()) checkForUpdates();
@@ -133,6 +138,7 @@ public class MainActivity extends Activity {
     private Button button(String text, View.OnClickListener click) {
         Button b = new Button(this, null, android.R.attr.borderlessButtonStyle);
         b.setText(text);
+        b.setTextSize(24);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setOnClickListener(click);
@@ -275,6 +281,7 @@ public class MainActivity extends Activity {
     private void closeTab(WebView old) {
         int i = tabs.indexOf(old);
         tabs.remove(old);
+        groups.remove(old);
         pages.removeView(old);
         old.destroy();
         if (tabs.isEmpty() && isPrivate()) finish();
@@ -394,6 +401,9 @@ public class MainActivity extends Activity {
             urls.add(url != null && url.startsWith("http") ? url : "");
         }
         out.putStringArrayList("urls", urls);
+        ArrayList<String> names = new ArrayList<>();
+        for (WebView t : tabs) names.add(groups.getOrDefault(t, ""));
+        out.putStringArrayList("groups", names);
         out.putInt("current", tabs.indexOf(web));
     }
 
@@ -440,8 +450,15 @@ public class MainActivity extends Activity {
 
     private void fillTabs(LinearLayout list, Dialog dialog) {
         list.removeAllViews();
+        list.addView(row(dialog, "Hold a tab to group it", 13, null));
         list.addView(row(dialog, "+  New tab", 18, v -> { dialog.dismiss(); newTab(null); }));
-        for (WebView t : tabs) {
+        List<WebView> ordered = new ArrayList<>(tabs);
+        ordered.sort(Comparator.comparing((WebView t) -> groups.getOrDefault(t, "")));
+        String last = "";
+        for (WebView t : ordered) {
+            String group = groups.getOrDefault(t, "");
+            if (!group.equals(last)) list.addView(row(dialog, group.toUpperCase(Locale.ROOT) + " GROUP", 13, null));
+            last = group;
             String url = t.getUrl(), title = t.getTitle();
             boolean blank = url == null || !url.startsWith("http");
             String name = blank || title == null || title.isEmpty() ? "New tab" : title;
@@ -449,6 +466,14 @@ public class MainActivity extends Activity {
             TextView label = row(dialog, (t == web ? "● " : "") + name + (blank ? "" : "\n" + Uri.parse(url).getHost()), 16,
                     v -> { select(t); dialog.dismiss(); });
             label.setMaxLines(2);
+            label.setOnLongClickListener(v -> {
+                choose("Tab group", GROUPS, i -> {
+                    if (i == GROUPS.length - 1) groups.remove(t);
+                    else groups.put(t, GROUPS[i]);
+                    fillTabs(list, dialog);
+                });
+                return true;
+            });
             line.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
             line.addView(row(dialog, "✕", 18, v -> {
                 closeTab(t);
@@ -542,9 +567,21 @@ public class MainActivity extends Activity {
     }
 
     private void showHistory() {
-        String[] urls = history().toArray(new String[0]);
-        if (urls.length == 0) toast("No history yet");
-        else choose("History", urls, i -> web.loadUrl(urls[i]));
+        List<String> items = history();
+        items.add(0, "⬇  Downloads");
+        String[] rows = items.toArray(new String[0]);
+        choose("History", rows, i -> {
+            if (i == 0) showDownloads();
+            else web.loadUrl(rows[i]);
+        });
+    }
+
+    private void showDownloads() {
+        String[] names = read("downloads.txt", "").split("\n");
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Downloads");
+        if (names[0].isEmpty()) dialog.setMessage("No downloads yet");
+        else dialog.setItems(names, (d, i) -> startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)));
+        dialog.show();
     }
 
     private void showSettings() {
@@ -552,7 +589,12 @@ public class MainActivity extends Activity {
         LinearLayout list = page(dialog, "Settings");
         list.addView(row(dialog, "GENERAL", 13, null));
         list.addView(row(dialog, "Search engine", 18, v -> showEngines()));
-        list.addView(row(dialog, "Clear history", 18, v -> { write("history.txt", ""); toast("History cleared"); }));
+        list.addView(row(dialog, "Set as default browser", 18, v -> {
+            android.app.role.RoleManager roles = getSystemService(android.app.role.RoleManager.class);
+            if (roles.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER)) toast("OpenWeb is already your default browser");
+            else startActivityForResult(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_BROWSER), 2);
+        }));
+        list.addView(row(dialog, "Clear history", 18, v -> { write("history.txt", ""); write("downloads.txt", ""); toast("History cleared"); }));
         list.addView(row(dialog, "Remove all bookmarks", 18, v -> new AlertDialog.Builder(this)
                 .setTitle("Remove all bookmarks?")
                 .setPositiveButton("Remove", (d, n) -> write("bookmarks.json", "[]"))
@@ -594,8 +636,12 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 android.content.pm.PackageInstaller installer = getPackageManager().getPackageInstaller();
-                int id = installer.createSession(new android.content.pm.PackageInstaller.SessionParams(
-                        android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL));
+                android.content.pm.PackageInstaller.SessionParams params = new android.content.pm.PackageInstaller.SessionParams(
+                        android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                // Lets Android skip the confirmation once OpenWeb has installed itself before.
+                if (Build.VERSION.SDK_INT >= 31)
+                    params.setRequireUserAction(android.content.pm.PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+                int id = installer.createSession(params);
                 try (android.content.pm.PackageInstaller.Session session = installer.openSession(id)) {
                     java.net.URL url = new java.net.URL("https://github.com/damarling/openweb/releases/download/v"
                             + version + "/open-web-android.apk");
@@ -666,6 +712,7 @@ public class MainActivity extends Activity {
         r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
         ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
         toast("Downloading " + name);
+        if (!isPrivate()) write("downloads.txt", name + "\n" + read("downloads.txt", ""));
     }
 
     private void toast(String message) {

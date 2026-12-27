@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, Menu, session, nativeTheme, dialog, shell, net } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, Menu, session, nativeTheme, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -20,7 +20,10 @@ function saveBookmarks() {
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let search = ENGINES.Google, theme = 'system', background = '', side = false, shortcuts = [], image = '';
-let history = [];
+let history = [], downloads = [];
+const GROUPS = ['Red', 'Blue', 'Green', 'Yellow', 'Purple'];
+const downloadFile = () => path.join(app.getPath('userData'), 'downloads.json');
+const saveDownloads = () => fs.writeFileSync(downloadFile(), JSON.stringify(downloads));
 const historyFile = () => path.join(app.getPath('userData'), 'history.json');
 const saveHistory = () => fs.writeFileSync(historyFile(), JSON.stringify(history));
 const saveSettings = () => fs.writeFileSync(settingsFile(), JSON.stringify({ search, theme, background, side, shortcuts, image }));
@@ -35,24 +38,33 @@ function lockDown(ses) {
   ses.setPermissionCheckHandler(() => false);
 }
 
-const REPO = 'damarling/openweb';
-
-const isNewer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
-
+// Downloads and installs new releases (Windows installer and Linux AppImage).
 // manual: also report "up to date" and errors. The startup check stays quiet.
+let updating = false;
 async function checkForUpdates(manual) {
-  const tell = options => dialog.showMessageBox( { title: 'OpenWeb', ...options });
+  const tell = options => dialog.showMessageBox({ title: 'OpenWeb', ...options });
+  if (updating) return manual && tell({ message: 'An update is already in progress' });
+  if (!app.isPackaged) return manual && tell({ message: 'Updates only work in the installed app' });
+  updating = true;
   try {
-    const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
-    if (!res.ok && res.status !== 404) throw new Error(`GitHub answered ${res.status}`);
-    const latest = res.ok ? (await res.json()).tag_name.replace(/^v/, '') : null;
-    if (latest && isNewer(latest, app.getVersion())) {
-      const answer = await tell({ message: `OpenWeb ${latest} is available`,
-        detail: `You have ${app.getVersion()}.`, buttons: ['Download', 'Later'], cancelId: 1 });
-      if (answer?.response === 0) shell.openExternal(`https://github.com/${REPO}/releases/latest`);
-    } else if (manual) tell({ message: 'No newer version found' });
+    const { autoUpdater } = require('electron-updater');
+    autoUpdater.autoDownload = false;
+    const result = await autoUpdater.checkForUpdates();
+    if (!result?.isUpdateAvailable) {
+      if (manual) await tell({ message: 'You have the latest version' });
+      return;
+    }
+    const { response } = await tell({ message: `OpenWeb ${result.updateInfo.version} is available`,
+      detail: 'OpenWeb will download it, then restart to finish.', buttons: ['Update now', 'Later'], cancelId: 1 });
+    if (response !== 0) return;
+    const bar = value => { for (const w of windows.values()) w.win.setProgressBar(value); };
+    autoUpdater.on('download-progress', p => bar(p.percent / 100));
+    try { await autoUpdater.downloadUpdate(); } finally { bar(-1); autoUpdater.removeAllListeners('download-progress'); }
+    autoUpdater.quitAndInstall(true, true);
   } catch (err) {
-    if (manual) tell({ message: "Couldn't check for updates", detail: err.message });
+    if (manual) await tell({ message: "Couldn't update", detail: err.message });
+  } finally {
+    updating = false;
   }
 }
 
@@ -63,7 +75,19 @@ function overlay(isPrivate) {
     symbolColor: dark ? '#f2f2f2' : '#111111', height: 37 };
 }
 
-function createWindow(isPrivate = false) {
+const linkIn = argv => argv.find(a => /^https?:\/\//i.test(a));
+
+async function makeDefault() {
+  if (process.platform === 'win32') {
+    // Windows only lets the user choose, so open the right Settings page.
+    return shell.openExternal('ms-settings:defaultapps?registeredAppUser=OpenWeb');
+  }
+  const ok = ['http', 'https'].map(p => app.setAsDefaultProtocolClient(p)).every(Boolean);
+  dialog.showMessageBox({ title: 'OpenWeb', message: ok ? 'OpenWeb is now your default browser'
+    : "Couldn't set it here. Choose OpenWeb in your system's default apps settings." });
+}
+
+function createWindow(isPrivate = false, startUrl) {
   // A partition without "persist:" lives in memory only.
   const partition = isPrivate ? `private-${++privateCount}` : undefined;
   const ses = partition ? session.fromPartition(partition) : session.defaultSession;
@@ -82,9 +106,9 @@ function createWindow(isPrivate = false) {
     if (win.isDestroyed()) return;
     win.webContents.send('state', {
       active, isPrivate, side, settingsOpen, settings: { search, theme, background }, engines: ENGINES,
-      tabs: tabs.map(({ id, view }) => {
+      tabs: tabs.map(({ id, view, group }) => {
         const c = view.webContents, url = c.getURL(), home = isHome(url);
-        return { id, title: home ? 'New tab' : c.getTitle() || url, url: home ? '' : url,
+        return { id, group, title: home ? 'New tab' : c.getTitle() || url, url: home ? '' : url,
           marked: bookmarks.some(b => b.url === url),
           loading: c.isLoading(), back: c.navigationHistory.canGoBack(),
           forward: c.navigationHistory.canGoForward() };
@@ -197,9 +221,15 @@ function createWindow(isPrivate = false) {
       { label: 'New private window', click: () => createWindow(true) },
       { type: 'separator' },
       { label: 'Bookmarks', click: showBookmarks },
-      { label: 'History', submenu: history.length
-        ? history.slice(0, 25).map(h => ({ label: short(h.url), click: () => open(h.url) }))
-        : [{ label: 'No history yet', enabled: false }] },
+      { label: 'History', submenu: [
+      { label: 'Downloads', submenu: downloads.length
+        ? downloads.slice(0, 25).map(d => ({ label: short(d.name), click: () => shell.showItemInFolder(d.path) }))
+        : [{ label: 'No downloads yet', enabled: false }] },
+        { type: 'separator' },
+        ...(history.length
+          ? history.slice(0, 25).map(h => ({ label: short(h.url), click: () => open(h.url) }))
+          : [{ label: 'No history yet', enabled: false }])
+      ] },
       { label: 'Settings', click: () => showSettings(true) }
     ]).popup({ window: win });
   }
@@ -220,7 +250,22 @@ function createWindow(isPrivate = false) {
   };
 
   const actions = {
-    showMenu, change,
+    showMenu, change, makeDefault,
+    openUrl: url => newTab(url),
+    groupMenu: id => {
+      const tab = tabs.find(t => t.id === id);
+      if (!tab) return;
+      const assign = group => {
+        tab.group = group;
+        // keep tabs of one group next to each other (no group first)
+        tabs.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));
+        send();
+      };
+      Menu.buildFromTemplate([
+        ...GROUPS.map(g => ({ label: `Add to ${g} group`, type: 'radio', checked: tab.group === g, click: () => assign(g) })),
+        { label: 'Remove from group', enabled: !!tab.group, click: () => assign(undefined) }
+      ]).popup({ window: win });
+    },
     pickImage: async () => {
       const { filePaths: [file] } = await dialog.showOpenDialog(win, { properties: ['openFile'],
         filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] });
@@ -233,7 +278,7 @@ function createWindow(isPrivate = false) {
     },
     openSettings: () => showSettings(true),
     closeSettings: () => showSettings(false),
-    clearHistory: () => { history = []; saveHistory(); },
+    clearHistory: () => { history = []; saveHistory(); downloads = []; saveDownloads(); },
     clearBookmarks: () => { bookmarks = []; saveBookmarks(); },
     setEngine: text => {
       const template = String(text).trim();
@@ -255,7 +300,7 @@ function createWindow(isPrivate = false) {
   windows.set(uiId, { win, isPrivate, actions, send, refresh: () => { layout(); send(); } });
   win.setMenuBarVisibility(false); // shortcuts keep working
   win.loadFile(path.join(__dirname, 'ui.html'));
-  win.webContents.once('did-finish-load', () => newTab());
+  win.webContents.once('did-finish-load', () => newTab(startUrl));
   win.on('resize', layout);
   win.on('closed', () => {
     windows.delete(uiId);
@@ -269,11 +314,29 @@ ipcMain.on('action', (e, name, arg) => {
   if (w && Object.hasOwn(w.actions, name)) w.actions[name](arg);
 });
 
+// A link opened from another app goes to the OpenWeb that is already running.
+if (!app.requestSingleInstanceLock()) app.exit();
+app.on('second-instance', (_e, argv) => {
+  const url = linkIn(argv);
+  const target = [...windows.values()].find(w => !w.isPrivate);
+  if (!target) return app.isReady() && createWindow(false, url);
+  if (url) target.actions.openUrl(url);
+  if (target.win.isMinimized()) target.win.restore();
+  target.win.focus();
+});
+
 app.whenReady().then(() => {
   try { bookmarks = JSON.parse(fs.readFileSync(bookmarkFile(), 'utf8')); } catch { /* none saved yet */ }
   try { ({ search = search, theme = theme, background = background, side = side, shortcuts = shortcuts, image = image } = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); } catch { /* default */ }
   try { history = JSON.parse(fs.readFileSync(historyFile(), 'utf8')); } catch { /* none yet */ }
   nativeTheme.themeSource = theme;
+  try { downloads = JSON.parse(fs.readFileSync(downloadFile(), 'utf8')); } catch { /* none yet */ }
+  // Private windows use their own sessions, so their downloads are not listed.
+  session.defaultSession.on('will-download', (_e, item) => item.once('done', (_done, state) => {
+    if (state !== 'completed') return;
+    downloads = [{ name: item.getFilename(), path: item.getSavePath() }, ...downloads].slice(0, 100);
+    saveDownloads();
+  }));
   lockDown(session.defaultSession);
   const item = (label, accelerator, name) => ({ label, accelerator, click: () => focused()?.actions[name]() });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -292,7 +355,7 @@ app.whenReady().then(() => {
     ] },
     { role: 'editMenu' }
   ]));
-  createWindow();
+  createWindow(false, linkIn(process.argv));
   setTimeout(() => checkForUpdates(false), 3000);
   nativeTheme.on('updated', () => {
     if (process.platform !== 'darwin')
