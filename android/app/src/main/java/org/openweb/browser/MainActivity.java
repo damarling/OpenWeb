@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
     private Button tabsButton;
     private LinearLayout root, bar;
     private int themeRes;
+    private ProgressBar progress;
 
     @Override protected void onCreate(Bundle state) {
         String theme = read("theme.txt", "system");
@@ -32,7 +33,7 @@ public class MainActivity extends Activity {
                 : theme.equals("dark") ? android.R.style.Theme_DeviceDefault_NoActionBar
                 : android.R.style.Theme_DeviceDefault_DayNight);
         super.onCreate(state);
-        getWindow().setTitle("openweb");
+        getWindow().setTitle("OpenWeb");
         if (getActionBar() != null) getActionBar().hide();
 
         root = new LinearLayout(this);
@@ -71,6 +72,8 @@ public class MainActivity extends Activity {
         pages = new FrameLayout(this);
         root.addView(bar);
         root.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setVisibility(View.INVISIBLE);
         placeBar();
         setContentView(root);
         if (!isPrivate() && state == null) removePrivateLeftovers();
@@ -101,7 +104,7 @@ public class MainActivity extends Activity {
                 if (!isNewer(latest, mine)) return;
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    new AlertDialog.Builder(this).setTitle("openweb " + latest + " is available")
+                    new AlertDialog.Builder(this).setTitle("OpenWeb " + latest + " is available")
                             .setPositiveButton("Download", (d, i) ->
                                     install(latest))
                             .setNegativeButton("Later", null).show();
@@ -147,7 +150,11 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        w.setWebChromeClient(new WebChromeClient());
+        w.setWebChromeClient(new WebChromeClient() {
+            @Override public void onProgressChanged(WebView v, int percent) {
+                if (v == web) showProgress(percent);
+            }
+        });
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String scheme = String.valueOf(r.getUrl().getScheme());
@@ -190,6 +197,13 @@ public class MainActivity extends Activity {
         tabsButton.setText(String.valueOf(tabs.size()));
         address.clearFocus();
         showUrl();
+        showProgress(w.getProgress());
+    }
+
+    // The bar is only visible while a page is loading.
+    private void showProgress(int percent) {
+        progress.setProgress(percent);
+        progress.setVisibility(percent > 0 && percent < 100 ? View.VISIBLE : View.INVISIBLE);
     }
 
     private void showUrl() {
@@ -296,7 +310,7 @@ public class MainActivity extends Activity {
         StringBuilder html = new StringBuilder("<title>New tab</title><meta name=viewport content='width=device-width'>"
                 + "<style>html{min-height:100%;" + style + "}body{font-family:sans-serif;text-align:center;padding-top:14vh}"
                 + "a,h1{display:inline-block;background:" + card + ";color:" + ink + ";padding:10px 14px;margin:5px;border-radius:12px;text-decoration:none}</style>"
-                + "<img width=130 src='" + (dark ? "logo_dark.png" : "logo_light.png") + "'><br><h1>openweb</h1><div>");
+                + "<img width=130 src='" + (dark ? "logo_dark.png" : "logo_light.png") + "'><br><h1>OpenWeb</h1><div>");
         org.json.JSONArray list = shortcuts();
         for (int i = 0; i < list.length(); i++) {
             org.json.JSONObject s = list.optJSONObject(i);
@@ -384,8 +398,11 @@ public class MainActivity extends Activity {
     }
 
     private void placeBar() {
+        root.removeView(progress);
         root.removeView(bar);
-        root.addView(bar, read("bar.txt", "top").equals("bottom") ? root.getChildCount() : 0);
+        int at = read("bar.txt", "top").equals("bottom") ? root.getChildCount() : 0;
+        root.addView(progress, at, new LinearLayout.LayoutParams(-1, Math.round(4 * getResources().getDisplayMetrics().density)));
+        root.addView(bar, at + 1);
     }
 
     // A full-screen page with a back arrow. Returns the column to fill.

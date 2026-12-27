@@ -41,13 +41,13 @@ const isNewer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 
 // manual: also report "up to date" and errors. The startup check stays quiet.
 async function checkForUpdates(manual) {
-  const tell = options => dialog.showMessageBox( { title: 'openweb', ...options });
+  const tell = options => dialog.showMessageBox( { title: 'OpenWeb', ...options });
   try {
     const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
     if (!res.ok && res.status !== 404) throw new Error(`GitHub answered ${res.status}`);
     const latest = res.ok ? (await res.json()).tag_name.replace(/^v/, '') : null;
     if (latest && isNewer(latest, app.getVersion())) {
-      const answer = await tell({ message: `openweb ${latest} is available`,
+      const answer = await tell({ message: `OpenWeb ${latest} is available`,
         detail: `You have ${app.getVersion()}.`, buttons: ['Download', 'Later'], cancelId: 1 });
       if (answer?.response === 0) shell.openExternal(`https://github.com/${REPO}/releases/latest`);
     } else if (manual) tell({ message: 'No newer version found' });
@@ -71,7 +71,7 @@ function createWindow(isPrivate = false) {
   const tabs = [];
   let active = null, nextId = 1, settingsOpen = false;
   const win = new BrowserWindow({ width: 1200, height: 800, minWidth: 480,
-    title: isPrivate ? 'openweb (private)' : 'openweb',
+    title: isPrivate ? 'OpenWeb (private)' : 'OpenWeb',
     titleBarStyle: 'hidden', titleBarOverlay: overlay(isPrivate),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), partition } });
   const uiId = win.webContents.id;
