@@ -54,6 +54,8 @@ jobs:
             **/dist/*.exe
             **/dist/*.dmg
             **/dist/*.AppImage
+            **/dist/*.blockmap
+            **/dist/latest*.yml
           if-no-files-found: error
   release:
     needs: [android, desktop]
@@ -71,5 +73,5 @@ jobs:
         run: |
           tag="v$(jq -r .version package.json)"
           if gh release view "$tag" >/dev/null 2>&1; then echo "$tag already released"; exit 0; fi
-          find built -type f \( -name '*.apk' -o -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -print0 |
-            xargs -0 sh -c 'gh release create "$0" "$@" --target "$GITHUB_SHA" --title "Open Web $0" --generate-notes' "$tag"
+          find built -type f \( -name '*.apk' -o -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.blockmap' -o -name 'latest*.yml' \) -print0 |
+            xargs -0 sh -c 'gh release create "$0" "$@" --target "$GITHUB_SHA" --title "OpenWeb $0" --generate-notes' "$tag"
