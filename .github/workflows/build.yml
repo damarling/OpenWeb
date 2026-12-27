@@ -1,4 +1,4 @@
-name: Build Open Web
+name: Build OpenWeb
 on: [push, workflow_dispatch]
 permissions:
   contents: read
@@ -26,7 +26,7 @@ jobs:
           mv "$dir/app/build/outputs/apk/release/app-release.apk" "$dir/app/build/outputs/apk/release/open-web-android.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: open-web-android
+          name: openweb-android
           path: "**/build/outputs/apk/release/*.apk"
           if-no-files-found: error
   desktop:
@@ -49,7 +49,7 @@ jobs:
           npm run dist
       - uses: actions/upload-artifact@v4
         with:
-          name: open-web-${{ runner.os }}
+          name: openweb-${{ runner.os }}
           path: |
             **/dist/*.exe
             **/dist/*.dmg
